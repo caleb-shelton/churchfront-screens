@@ -19,7 +19,7 @@ struct CueScreensApp: App {
     init() { Migration.runOnce() }
 
     var body: some Scene {
-        Window("Churchfront Screens", id: "main") {
+        Window("Autopresenter Screens", id: "main") {
             MainView()
                 .connectorConfirmations()   // claude asks before deleting
                 .preferredColorScheme(.dark)
@@ -45,7 +45,7 @@ struct CueScreensApp: App {
         .defaultSize(width: 1320, height: 860)
 
         // Help > CueScreens Help (the item only said help isn't available).
-        Window("Churchfront Screens Help", id: "help") {
+        Window("Autopresenter Screens Help", id: "help") {
             HelpView().preferredColorScheme(.dark)
         }
         .windowResizability(.contentSize)
@@ -90,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BuildsSelfTest.runIfAsked()
             LibrarySelfTest.runIfAsked()
             BundleSelfTest.runIfAsked()
+            BibleSelfTest.runIfAsked()
             #endif
         }
         // Test copies stay in the background, behind the operator's work.
