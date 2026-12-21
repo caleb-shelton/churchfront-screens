@@ -1,9 +1,20 @@
 # Changelog
 
-All notable changes to Churchfront Screens are recorded here. The format follows
+All notable changes to Autopresenter Screens (fork of Churchfront Screens) are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
+
+### Added
+- Library Bible imports: place a licensed translation (JSON, Zefania, OSIS, OpenSong or Beblia XML) in
+  `<library>/Bibles/` or use Bible… > Import. The Bible sheet picks among bundled KJV and imported files.
+- Scripture slides print the reference and translation credit on the same line pattern as KJV. Imported NIV uses
+  `NIV®` when a copyright is present; the full copyright string from the file goes in the first slide's notes.
+- Docs for obtaining NIV legally without shipping text in the repo: `docs/bibles.md`.
+
+### Changed
+- Product display name for this fork is Autopresenter Screens (Churchfront is a trademark of Churchfront LLC).
+  Existing `Documents/Churchfront Screens` or `Documents/CueScreens` libraries keep working.
 
 ## 0.2.0 - 2026-12-01
 

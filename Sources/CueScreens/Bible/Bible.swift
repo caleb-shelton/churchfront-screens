@@ -1,17 +1,37 @@
 import Foundation
 
-/// Scripture built in: the King James Version, public
-/// domain, bundled with the app. Look up any reference people actually type
-/// ("John 3:16", "jn 3:16-18", "1 Cor 13:4–7", "Psalm 23", "Luke 10:38-42;
-/// Matthew 11:28-30") and turn it into slides.
+/// Scripture look-ups for the built-in KJV and any translation the church
+/// has imported into the library. Look up references people actually type
+/// ("John 3:16", "jn 3:16-18", "1 Cor 13:4-7", "Psalm 23", "Luke 10:38-42;
+/// Matthew 11:28-30") and turn them into slides.
 final class Bible: @unchecked Sendable {
     static let kjv = Bible(resource: "KJV")
 
-    struct Book: Decodable { var name: String; var chapters: [[String]] }
-    private struct File: Decodable { var translation: String; var abbreviation: String; var books: [Book] }
+    struct Book: Codable, Equatable { var name: String; var chapters: [[String]] }
+
+    /// On-disk JSON shape (bundled KJV and library imports).
+    struct File: Codable {
+        var translation: String
+        var abbreviation: String
+        var copyright: String?
+        /// Short form printed on each scripture slide after the reference
+        /// (same place KJV prints "KJV"). When omitted, `abbreviation` is used.
+        var slideCredit: String?
+        var publicDomain: Bool?
+        var source: String?
+        var books: [Book]
+    }
 
     let translation: String
     let abbreviation: String
+    /// Full copyright / rights line from the file, when the publisher supplied one.
+    let copyright: String?
+    /// What the slide prints after the reference. Matches the existing KJV
+    /// pattern (`John 3:16 KJV`): never weaker than the abbreviation, and for
+    /// NIV-family marks prefers the trademark form (NIV®) when a copyright is set.
+    let slideCredit: String
+    let publicDomain: Bool
+    let source: String?
     let books: [Book]
 
     init(resource: String) {
@@ -26,8 +46,38 @@ final class Bible: @unchecked Sendable {
         }
         #endif
         if let url, let data = try? Data(contentsOf: url), let f = try? JSONDecoder().decode(File.self, from: data) {
-            translation = f.translation; abbreviation = f.abbreviation
-            // The source sets a space before some punctuation ("the LORD , all").
+            self.init(file: f, tidyPunctuation: true)
+        } else {
+            translation = "King James Version"; abbreviation = "KJV"
+            copyright = nil; slideCredit = "KJV"; publicDomain = true; source = nil; books = []
+        }
+    }
+
+    init(data: Data) throws {
+        let f = try JSONDecoder().decode(File.self, from: data)
+        self.init(file: f, tidyPunctuation: false)
+    }
+
+    init(translation: String, abbreviation: String, copyright: String? = nil, slideCredit: String? = nil,
+         publicDomain: Bool = false, source: String? = nil, books: [Book]) {
+        self.translation = translation
+        self.abbreviation = abbreviation
+        self.copyright = copyright
+        self.slideCredit = Self.resolveSlideCredit(abbreviation: abbreviation, slideCredit: slideCredit, copyright: copyright)
+        self.publicDomain = publicDomain
+        self.source = source
+        self.books = books
+    }
+
+    private init(file f: File, tidyPunctuation: Bool) {
+        translation = f.translation
+        abbreviation = f.abbreviation
+        copyright = f.copyright
+        slideCredit = Self.resolveSlideCredit(abbreviation: f.abbreviation, slideCredit: f.slideCredit, copyright: f.copyright)
+        publicDomain = f.publicDomain ?? false
+        source = f.source
+        if tidyPunctuation {
+            // The KJV source sets a space before some punctuation ("the LORD , all").
             let rx = try? NSRegularExpression(pattern: #"\s+([,;:.?!])"#)
             books = f.books.map { b in
                 Book(name: b.name, chapters: b.chapters.map { ch in ch.map { v in
@@ -35,8 +85,23 @@ final class Bible: @unchecked Sendable {
                 } })
             }
         } else {
-            translation = "King James Version"; abbreviation = "KJV"; books = []
+            books = f.books
         }
+    }
+
+    /// On-slide credit: keep any explicit `slideCredit`, otherwise the
+    /// abbreviation, with NIV® / NVI® when a copyright line is present so
+    /// church projection matches Biblica's required mark (not a bare weaker tag).
+    private static func resolveSlideCredit(abbreviation: String, slideCredit: String?, copyright: String?) -> String {
+        if let slideCredit, !slideCredit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return slideCredit.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let abbr = abbreviation.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard copyright != nil || abbr.uppercased() == "NIV" || abbr.uppercased() == "NVI" else { return abbr }
+        let upper = abbr.uppercased()
+        if upper == "NIV", !abbr.contains("®") { return "NIV®" }
+        if upper == "NVI", !abbr.contains("®") { return "NVI®" }
+        return abbr
     }
 
     // MARK: References
@@ -44,7 +109,7 @@ final class Bible: @unchecked Sendable {
     struct Verse: Hashable { var book: Int; var chapter: Int; var verse: Int; var text: String }
 
     struct Passage {
-        var reference: String           // as it should print: "1 Corinthians 13:4–7"
+        var reference: String           // as it should print: "1 Corinthians 13:4-7"
         var verses: [Verse]
     }
 
@@ -143,7 +208,7 @@ final class Bible: @unchecked Sendable {
                 }
                 for v in start...max(start, end) { verses.append(Verse(book: b, chapter: c, verse: v, text: ch[v - 1])) }
             }
-            out.append(Passage(reference: Self.reference(bk.name, verses), verses: verses))
+            out.append(Passage(reference: Self.reference(bk.name, verses, chapterLength: bk.chapters), verses: verses))
             lastBook = b
             lastChapter = verses.last?.chapter
         }
@@ -151,16 +216,17 @@ final class Bible: @unchecked Sendable {
         return out
     }
 
-    /// "John 3:16", "John 3:16–18", "Psalm 23", "Psalm 23:1–24:2".
-    static func reference(_ book: String, _ verses: [Verse]) -> String {
+    /// "John 3:16", "John 3:16-18", "Psalm 23", "Psalm 23:1-24:2".
+    static func reference(_ book: String, _ verses: [Verse], chapterLength: [[String]]? = nil) -> String {
         guard let a = verses.first, let z = verses.last else { return book }
         let name = book == "Psalms" && a.chapter == z.chapter ? "Psalm" : book
         if a.chapter == z.chapter {
-            let whole = a.verse == 1 && z.verse == Bible.kjv.books[a.book].chapters[a.chapter - 1].count
+            let chapters = chapterLength ?? Bible.kjv.books[safe: a.book]?.chapters
+            let whole = a.verse == 1 && z.verse == (chapters?[safe: a.chapter - 1]?.count ?? -1)
             if whole { return "\(name) \(a.chapter)" }
-            return a.verse == z.verse ? "\(name) \(a.chapter):\(a.verse)" : "\(name) \(a.chapter):\(a.verse)–\(z.verse)"
+            return a.verse == z.verse ? "\(name) \(a.chapter):\(a.verse)" : "\(name) \(a.chapter):\(a.verse)-\(z.verse)"
         }
-        return "\(name) \(a.chapter):\(a.verse)–\(z.chapter):\(z.verse)"
+        return "\(name) \(a.chapter):\(a.verse)-\(z.chapter):\(z.verse)"
     }
 
     // MARK: Slides
@@ -173,14 +239,18 @@ final class Bible: @unchecked Sendable {
         var cur: [String] = [], curVerses: [Verse] = []
         func flush() {
             guard !cur.isEmpty else { return }
-            out.append((cur.joined(separator: " "), Self.reference(books[curVerses[0].book].name, curVerses)))
+            let bookIdx = curVerses[0].book
+            let label = Self.reference(books[bookIdx].name, curVerses, chapterLength: books[bookIdx].chapters)
+            out.append((cur.joined(separator: " "), label))
             cur = []; curVerses = []
         }
         for v in p.verses {
             let shown = verseNumbers ? "\(v.verse) \(v.text)" : v.text
             if shown.count > maxChars {
                 flush()
-                for piece in Self.split(shown, maxChars) { out.append((piece, Self.reference(books[v.book].name, [v]))) }
+                for piece in Self.split(shown, maxChars) {
+                    out.append((piece, Self.reference(books[v.book].name, [v], chapterLength: books[v.book].chapters)))
+                }
                 continue
             }
             if cur.joined(separator: " ").count + shown.count + 1 > maxChars { flush() }
@@ -205,22 +275,39 @@ final class Bible: @unchecked Sendable {
         return parts
     }
 
-    /// A scripture presentation: a group per passage, a slide per screenful,
-    /// the reference on each slide's label and, for the stage, the whole
-    /// passage in the first slide's notes.
+    /// A scripture presentation: a group per passage, a slide per screenful.
+    /// Each slide ends with the reference and translation credit on its own
+    /// line, the same pattern as the built-in KJV (`John 3:16 KJV`). For a
+    /// licensed translation the credit is `slideCredit` (for NIV, NIV® when
+    /// copyright is present). The first slide's notes carry the full copyright
+    /// line when the file supplied one.
     @MainActor
     func presentation(_ passages: [Passage], name: String? = nil, maxChars: Int = 220, verseNumbers: Bool = false) -> Presentation {
         var p = Presentation(name: name ?? passages.map(\.reference).joined(separator: "; ") + " (\(abbreviation))", kind: .scripture)
         for passage in passages {
             var g = SlideGroup(name: passage.reference, color: SlideGroup.defaultColor(for: "Scripture"))
             for (i, s) in slides(for: passage, maxChars: maxChars, verseNumbers: verseNumbers).enumerated() {
-                var slide = Slide.text(s.text + "\n" + s.label + " " + abbreviation, label: s.label)
-                if i == 0 { slide.notes = passage.verses.map { "\($0.verse) \($0.text)" }.joined(separator: " ") }
+                // Same on-slide attribution pattern as KJV: verse text, then
+                // "reference credit" on the next line (e.g. "John 3:16 NIV®").
+                var slide = Slide.text(s.text + "\n" + s.label + " " + slideCredit, label: s.label)
+                if i == 0 {
+                    var notes = passage.verses.map { "\($0.verse) \($0.text)" }.joined(separator: " ")
+                    if let copyright, !copyright.isEmpty {
+                        notes += "\n\n" + copyright
+                    }
+                    slide.notes = notes
+                }
                 g.slides.append(slide)
             }
             p.groups.append(g)
         }
         p.themeID = nil   // follows the Scripture theme
         return p
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }

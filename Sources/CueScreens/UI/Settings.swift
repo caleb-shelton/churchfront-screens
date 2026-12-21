@@ -71,7 +71,7 @@ struct SettingsView: View {
         }
         .font(Brand.font(13))
         .background(Signal.bg)
-        .background(WindowTitle(title: "Churchfront Screens Settings", tick: page.rawValue))
+        .background(WindowTitle(title: "Autopresenter Screens Settings", tick: page.rawValue))
     }
 
     private var sidebar: some View {
@@ -1016,12 +1016,16 @@ struct PraiseChartsSettings: View {
 /// Trademark notices, shown in Settings, General.
 enum Notices {
     static let text = """
-        Churchfront Screens is an independent project by Churchfront. It isn't affiliated with, endorsed by or sponsored by \
-        Renewed Vision. ProPresenter is a registered trademark of Renewed Vision, LLC; Churchfront Screens reads its files \
-        only so churches can bring their own songs over. NDI is a registered trademark of Vizrt NDI AB. Planning Center, \
-        PraiseCharts, MultiTracks, SongSelect and CCLI, YouTube, Facebook, Resi and Blackmagic Design are trademarks of their owners, \
-        named here only to say what Churchfront Screens works with. The King James Version text is in the public domain \
-        in most countries; in the United Kingdom the Crown holds rights in it.
+        Autopresenter Screens is an independent fork of the open-source Churchfront Screens codebase (Apache 2.0). \
+        "Churchfront" is a trademark of Churchfront LLC; this fork does not use that mark as its product name. \
+        It isn't affiliated with, endorsed by or sponsored by Renewed Vision. ProPresenter is a registered trademark \
+        of Renewed Vision, LLC; this app reads its files only so churches can bring their own songs over. NDI is a \
+        registered trademark of Vizrt NDI AB. Planning Center, PraiseCharts, MultiTracks, SongSelect and CCLI, YouTube, \
+        Facebook, Resi and Blackmagic Design are trademarks of their owners, named here only to say what the app works with. \
+        The King James Version text is in the public domain in most countries; in the United Kingdom the Crown holds rights in it. \
+        NIV® and NEW INTERNATIONAL VERSION® are registered trademarks of Biblica, Inc. The app does not ship NIV text; \
+        a church that imports NIV must hold a license that permits that use, and scripture slides print the translation \
+        credit after the reference the same way KJV slides do.
         """
 }
 

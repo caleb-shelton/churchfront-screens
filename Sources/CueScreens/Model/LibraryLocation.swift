@@ -8,15 +8,19 @@ import AppKit
 /// about, never replaced by an empty library.
 enum LibraryLocation {
     static let key = "libraryPath"
-    static let folderName = "Churchfront Screens"
+    static let folderName = "Autopresenter Screens"
+    /// Prior product folders kept so an existing library is never left behind.
+    static let earlierFolderNames = ["Churchfront Screens", "CueScreens"]
     static let earlierFolderName = "CueScreens"
 
-    /// The app's own folder inside `base` (Documents, Movies): the earlier CueScreens folder while one is there,
-    /// since it holds a library or recordings already, otherwise Churchfront Screens.
+    /// The app's own folder inside `base` (Documents, Movies): an earlier product folder while one is there,
+    /// since it holds a library or recordings already, otherwise Autopresenter Screens.
     static func appFolder(in base: URL) -> URL {
-        let earlier = base.appendingPathComponent(earlierFolderName)
-        var isDir: ObjCBool = false
-        if FileManager.default.fileExists(atPath: earlier.path, isDirectory: &isDir), isDir.boolValue { return earlier }
+        for name in earlierFolderNames {
+            let earlier = base.appendingPathComponent(name)
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: earlier.path, isDirectory: &isDir), isDir.boolValue { return earlier }
+        }
         return base.appendingPathComponent(folderName)
     }
 
@@ -53,7 +57,7 @@ enum LibraryLocation {
         if isEngine || isTest || !Thread.isMainThread { return url }
         while true {
             let a = NSAlert()
-            a.messageText = "Your Churchfront Screens library isn't where it was"
+            a.messageText = "Your Autopresenter Screens library isn't where it was"
             a.informativeText = "It's set to \(path), and that folder can't be found. It may be on a drive that's unplugged, or in a cloud folder that hasn't synced yet."
             a.addButton(withTitle: "Try Again")
             a.addButton(withTitle: "Choose…")
@@ -64,7 +68,7 @@ enum LibraryLocation {
                 if FileManager.default.fileExists(atPath: path) { return url }
             case .alertSecondButtonReturn:
                 let panel = NSOpenPanel()
-                panel.message = "Choose the folder your Churchfront Screens library is in"
+                panel.message = "Choose the folder your Autopresenter Screens library is in"
                 panel.canChooseFiles = false; panel.canChooseDirectories = true
                 if panel.runModal() == .OK, let u = panel.url {
                     UserDefaults.standard.set(u.path, forKey: key)
@@ -88,7 +92,7 @@ enum LibraryLocation {
     static func copyLibrary(from src: URL, to dest: URL) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: dest, withIntermediateDirectories: true)
-        for name in ["show.json", "Presentations", "Backups", "Media"] {
+        for name in ["show.json", "Presentations", "Backups", "Media", "Bibles"] {
             let s = src.appendingPathComponent(name), d = dest.appendingPathComponent(name)
             guard fm.fileExists(atPath: s.path), !fm.fileExists(atPath: d.path) else { continue }
             try fm.copyItem(at: s, to: d)
@@ -145,7 +149,7 @@ enum LibraryLock {
         if env["CUESCREENS_ENGINE"] != nil || env.keys.contains(where: { $0.hasPrefix("CUESCREENS_") && $0.hasSuffix("TEST") }) { return true }
         if let h = otherHolder(root), Thread.isMainThread {
             let a = NSAlert()
-            a.messageText = "This library is open on \(h.host == host ? "another copy of Churchfront Screens on this Mac" : h.host)"
+            a.messageText = "This library is open on \(h.host == host ? "another copy of Autopresenter Screens on this Mac" : h.host)"
             a.informativeText = "If both save, one will write over the other's changes. Open it without saving here, or open it anyway if \(h.host == host ? "that copy" : h.host) is finished with it."
             a.addButton(withTitle: "Open Without Saving")
             a.addButton(withTitle: "Open Anyway")
