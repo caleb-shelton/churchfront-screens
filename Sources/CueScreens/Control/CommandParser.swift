@@ -7,7 +7,7 @@ import Foundation
 ///     next item | prev item
 ///     clear [all] | clear slide|media|props|messages|announcements|logo|stage
 ///     logo
-///     bible <reference>                      (KJV slides, first one shown)
+///     bible <reference>                      (selected translation slides, first one shown)
 ///     camera [name]                          (a live video input on the media layer)
 ///     look <name> (or mode)   macro <name>   overlay <name> (or prop, toggles)
 ///     message <name> key=value;key=value     (one token: message <name> <value>)
@@ -81,9 +81,10 @@ enum CommandParser {
         case "logo":
             return rest.isEmpty ? [.clearToLogo] : []
         case "bible", "scripture", "verse":
-            // bible John 3:16: make the passage's slides and show the first
-            guard let passages = try? Bible.kjv.passages(rest) else { return [] }
-            let p = BibleTools.save(Bible.kjv.presentation(passages), addToService: false)
+            // bible John 3:16: make the passage's slides (selected translation) and show the first
+            let bible = BibleLibrary.selected
+            guard let passages = try? bible.passages(rest) else { return [] }
+            let p = BibleTools.save(bible.presentation(passages), addToService: false)
             return [.triggerSlide(presentation: p.id, index: 0)]
         case "music", "audio":
             // music <playlist> | music next | music stop

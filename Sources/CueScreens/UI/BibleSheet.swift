@@ -1,26 +1,44 @@
 import SwiftUI
 
-/// The Bible: type a reference, see the verses, make
-/// slides, with no setup.
+/// The Bible: type a reference, pick a translation, see the verses, make
+/// slides. Bundled KJV plus any file the church imported into the library.
 struct BibleSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var reference = ""
     @State private var verseNumbers = false
     @State private var maxChars = 220.0
     @State private var note: String?
+    @State private var selectedAbbr = BibleLibrary.selected.abbreviation
+    @State private var translations = BibleLibrary.available()
     @FocusState private var focused: Bool
     var store = Store.shared
 
+    private var bible: Bible {
+        translations.first { $0.abbreviation.caseInsensitiveCompare(selectedAbbr) == .orderedSame }
+            ?? BibleLibrary.selected
+    }
+
     private var lookup: Result<[Bible.Passage], Error> {
-        Result { try Bible.kjv.passages(reference) }
+        Result { try bible.passages(reference) }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Bible").font(Signal.heading)
-                Text(Bible.kjv.translation).font(Signal.bodySm).foregroundStyle(Signal.inkMuted)
+                Picker("Translation", selection: $selectedAbbr) {
+                    ForEach(translations, id: \.abbreviation) { t in
+                        Text(t.abbreviation + " - " + t.translation).tag(t.abbreviation)
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 280)
+                .onChange(of: selectedAbbr) { _, abbr in
+                    BibleLibrary.select(abbr)
+                }
                 Spacer()
+                Button("Import…") { importBible() }
+                    .help("Load a licensed Bible file (JSON, Zefania, OSIS, OpenSong or Beblia) into this library's Bibles folder")
             }
             TextField("John 3:16, Psalm 23, 1 Cor 13:4-7; Matthew 11:28-30", text: $reference)
                 .textFieldStyle(.roundedBorder).font(Signal.sans(16)).focused($focused)
@@ -35,6 +53,14 @@ struct BibleSheet: View {
             }
             .font(Signal.bodySm)
 
+            if let copyright = bible.copyright, !copyright.isEmpty {
+                Text("Slides credit \(bible.slideCredit). Full notice in slide notes: \(copyright)")
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
+            } else if !bible.publicDomain {
+                Text("Slides credit \(bible.slideCredit) after each reference, same pattern as KJV. Add a copyright field in the JSON when your license requires a fuller notice.")
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
+            }
+
             preview.frame(minHeight: 260, maxHeight: 380)
 
             if let note { Text(note).font(Signal.bodySm).foregroundStyle(Signal.inkMuted) }
@@ -47,15 +73,19 @@ struct BibleSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 640)
-        .onAppear { focused = true }
+        .frame(width: 680)
+        .onAppear {
+            translations = BibleLibrary.available()
+            selectedAbbr = BibleLibrary.selected.abbreviation
+            focused = true
+        }
     }
 
     private var ok: Bool { if case .success = lookup, !reference.trimmingCharacters(in: .whitespaces).isEmpty { return true } else { return false } }
 
     @ViewBuilder private var preview: some View {
         if reference.trimmingCharacters(in: .whitespaces).isEmpty {
-            Text("Type a reference. Book names can be short (jn, ps, 1 cor), and several passages go together with a semicolon.")
+            Text("Type a reference. Book names can be short (jn, ps, 1 cor), and several passages go together with a semicolon. Import NIV or another licensed translation into the library's Bibles folder; this app does not ship copyrighted text.")
                 .font(Signal.bodySm).foregroundStyle(Signal.inkSubtle)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
@@ -67,10 +97,11 @@ struct BibleSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         ForEach(Array(passages.enumerated()), id: \.offset) { _, p in
-                            let slides = Bible.kjv.slides(for: p, maxChars: Int(maxChars), verseNumbers: verseNumbers)
+                            let slides = bible.slides(for: p, maxChars: Int(maxChars), verseNumbers: verseNumbers)
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
                                     LabelText(p.reference, size: 11).foregroundStyle(Signal.accent)
+                                    Text(bible.slideCredit).font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
                                     Spacer()
                                     Text("\(p.verses.count) verse\(p.verses.count == 1 ? "" : "s"), \(slides.count) slide\(slides.count == 1 ? "" : "s")")
                                         .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
@@ -78,7 +109,12 @@ struct BibleSheet: View {
                                 ForEach(Array(slides.enumerated()), id: \.offset) { i, s in
                                     HStack(alignment: .top, spacing: 8) {
                                         Text("\(i + 1)").font(Signal.mono(11)).foregroundStyle(Signal.inkSubtle).frame(width: 18, alignment: .trailing)
-                                        Text(s.text).font(Signal.sans(13)).fixedSize(horizontal: false, vertical: true)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(s.text).font(Signal.sans(13)).fixedSize(horizontal: false, vertical: true)
+                                            // Same credit line the live slide will show.
+                                            Text(s.label + " " + bible.slideCredit)
+                                                .font(Signal.sans(11)).foregroundStyle(Signal.inkMuted)
+                                        }
                                     }
                                 }
                             }
@@ -91,9 +127,17 @@ struct BibleSheet: View {
         }
     }
 
+    private func importBible() {
+        if let message = BibleLibrary.pickAndImport() {
+            translations = BibleLibrary.available()
+            selectedAbbr = BibleLibrary.selected.abbreviation
+            note = message
+        }
+    }
+
     private func make(addToService: Bool, show: Bool) {
         guard case .success(let passages) = lookup else { return }
-        let p = Bible.kjv.presentation(passages, maxChars: Int(maxChars), verseNumbers: verseNumbers)
+        let p = bible.presentation(passages, maxChars: Int(maxChars), verseNumbers: verseNumbers)
         let saved = BibleTools.save(p, addToService: addToService)
         if show { Live.shared.perform(.triggerSlide(presentation: saved.id, index: 0)) }
         UIState.shared.presentationID = saved.id
@@ -125,14 +169,18 @@ enum BibleTools {
     nonisolated(unsafe) static let definitions: [[String: Any]] = [[
         "name": "bible", "eager_input_streaming": true,
         "description": """
-            The King James Version is built in (public domain in most countries). lookup returns the verses for a reference \
+            Look up scripture and make slides. The King James Version is built in (public domain in most countries). \
+            Other translations (including NIV) are available only when the church has imported a licensed file into \
+            the library Bibles folder. lookup returns the verses for a reference \
             ("John 3:16", "Psalm 23", "1 Cor 13:4-7; Matthew 11:28-30"). slides makes a scripture presentation \
-            (a slide per screenful, the reference on each), optionally added to the upcoming service or shown now. \
-            For other translations the church provides the text.
+            (a slide per screenful, the reference and translation credit on each, matching the KJV on-slide pattern; \
+            full copyright in the first slide's notes when the file supplies one), optionally added to the upcoming \
+            service or shown now. Optional translation is an abbreviation such as KJV or NIV.
             """,
         "input_schema": ["type": "object", "properties": [
             "action": ["type": "string", "enum": ["lookup", "slides"]],
             "reference": ["type": "string"],
+            "translation": ["type": "string", "description": "Abbreviation such as KJV or NIV; defaults to the operator's selected translation"],
             "name": ["type": "string", "description": "Presentation name; defaults to the reference"],
             "verse_numbers": ["type": "boolean"],
             "max_chars": ["type": "integer", "description": "About how many characters a slide holds; 220 by default"],
@@ -143,16 +191,25 @@ enum BibleTools {
 
     static func run(_ input: [String: Any]) throws -> Outcome {
         let ref = input["reference"] as? String ?? ""
-        let passages = try Bible.kjv.passages(ref)
+        let bible: Bible = {
+            if let abbr = input["translation"] as? String,
+               let match = BibleLibrary.available().first(where: { $0.abbreviation.caseInsensitiveCompare(abbr) == .orderedSame }) {
+                return match
+            }
+            return BibleLibrary.selected
+        }()
+        let passages = try bible.passages(ref)
         if input["action"] as? String == "slides" {
-            let p = Bible.kjv.presentation(passages, name: input["name"] as? String, maxChars: input["max_chars"] as? Int ?? 220,
-                                           verseNumbers: input["verse_numbers"] as? Bool ?? false)
+            let p = bible.presentation(passages, name: input["name"] as? String, maxChars: input["max_chars"] as? Int ?? 220,
+                                       verseNumbers: input["verse_numbers"] as? Bool ?? false)
             let saved = save(p, addToService: input["add_to_service"] as? Bool ?? false)
             if input["show"] as? Bool ?? false { Live.shared.perform(.triggerSlide(presentation: saved.id, index: 0), source: "assistant") }
             let n = saved.groups.reduce(0) { $0 + $1.slides.count }
-            return Outcome(text: "Made \(saved.name), \(n) slides.", summary: "Scripture: \(passages.map(\.reference).joined(separator: "; "))")
+            return Outcome(text: "Made \(saved.name), \(n) slides (credit \(bible.slideCredit)).", summary: "Scripture: \(passages.map(\.reference).joined(separator: "; "))")
         }
-        let text = passages.map { p in p.reference + " (KJV)\n" + p.verses.map { "\($0.verse) \($0.text)" }.joined(separator: " ") }
+        let text = passages.map { p in
+            p.reference + " (\(bible.slideCredit))\n" + p.verses.map { "\($0.verse) \($0.text)" }.joined(separator: " ")
+        }
         return Outcome(text: text.joined(separator: "\n\n"))
     }
 }
