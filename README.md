@@ -1,21 +1,23 @@
-# Churchfront Screens
-
-[![Build](https://github.com/Churchfront/churchfront-screens/actions/workflows/build.yml/badge.svg)](https://github.com/Churchfront/churchfront-screens/actions/workflows/build.yml)
+# Autopresenter Screens
 
 A native Mac presentation app for churches: lyrics, scripture, sermon slides, media and announcements across every
 screen in the room, the stage and the stream. It can be set up and run by talking to it through Claude.
 
-Made by [Churchfront](https://churchfront.com).
+This repository is an Apache-2.0 **fork** of [Churchfront/churchfront-screens](https://github.com/Churchfront/churchfront-screens).
+"Churchfront" is a trademark of Churchfront LLC; this fork ships as **Autopresenter Screens**. Upstream signed builds
+remain available from [churchfront.com/churchfront-screens](https://churchfront.com/churchfront-screens/).
 
-## Download
+## Download / build
 
-The signed, notarized app is free with a Churchfront account: [churchfront.com/churchfront-screens](https://churchfront.com/churchfront-screens/).
-It runs on Macs with Apple silicon (M1 or later), macOS 14 or later. Building from source is below.
+Build from source on Apple silicon (M1 or later), macOS 14 or later. See Building below. Upstream also offers a signed
+Churchfront Screens build with a Churchfront account.
 
 ## What it does
 
 - **Services:** songs, sermons, scripture and announcements in a service order, with arrangements, chord charts and
-  notes. The KJV Bible is built in.
+  notes. The KJV Bible is built in. Other translations (including NIV®) load from a licensed file the church places
+  in the library `Bibles/` folder - see [docs/bibles.md](docs/bibles.md). Scripture slides keep the same reference
+  and translation credit line as KJV (`John 3:16 KJV` / `John 3:16 NIV®`).
 - **Screens and looks:** any number of screens, each showing its own layers (media, slide, announcements, overlays,
   messages). A look decides what each screen shows, so the stream can get lower thirds while the room gets full
   screen lyrics. Canvases spread one picture across several LED walls.
@@ -37,7 +39,7 @@ It runs on Macs with Apple silicon (M1 or later), macOS 14 or later. Building fr
 
 ```sh
 swift build                      # debug build, self-tests included
-Tools/make_app.sh release        # makes "Release/Churchfront Screens.app"
+Tools/make_app.sh release        # makes "Release/Autopresenter Screens.app"
 ```
 
 Blackmagic DeckLink output needs Blackmagic's Desktop Video SDK headers, which are not included. See
