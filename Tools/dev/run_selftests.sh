@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Runs the app's development self-tests against a throwaway library, then prints what failed.
 # Usage: Tools/dev/run_selftests.sh [SUITE ...]   (default: BUGFIX, the main regression suite). LIMIT=<seconds> stops a suite that runs longer (300).
+# Bible import/credit checks: Tools/dev/run_selftests.sh BIBLE  (CUESCREENS_BIBLETEST).
 # Each suite opens a debug copy of the app with every screen's output off, writes a JSON report and quits.
 set -e
 cd "${0:A:h}/../.."
